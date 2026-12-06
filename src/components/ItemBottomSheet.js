@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { FiX, FiShoppingBag, FiDroplet, FiMeh, FiCheck, FiHeart, FiZap } from "react-icons/fi";
+import { FiX, FiShoppingBag, FiDroplet, FiMeh, FiCheck, FiHeart, FiZap, FiCalendar, FiChevronDown } from "react-icons/fi";
 import { BsCashStack, BsPhone } from "react-icons/bs";
 import { GiFruitBowl, GiMeat } from "react-icons/gi";
 import { addDoc, collection } from "firebase/firestore";
@@ -29,6 +29,30 @@ const DEFAULT_UNIT = {
   others: "pcs",
 };
 
+// Today as "yyyy-mm-dd" in the phone's own time zone (the format a date input uses).
+const todayInput = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+// "yyyy-mm-dd" -> "dd/mm/yyyy", the format bills are saved in.
+const toBillDate = (value) => {
+  const [y, m, d] = value.split("-");
+  return `${d}/${m}/${y}`;
+};
+
+// What the date button shows: "Today", "Yesterday" or e.g. "Fri, 4 Dec 2026".
+const dateLabel = (value) => {
+  const today = todayInput();
+  if (value === today) return "Today";
+  const [y, m, d] = value.split("-").map(Number);
+  const picked = new Date(y, m - 1, d);
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (picked.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return picked.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+};
+
 const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
   const { itemNames } = useExpense();
   const [itemName, setItemName] = useState("");
@@ -36,6 +60,7 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState("kg");
   const [paymentMode, setPaymentMode] = useState("digital");
+  const [date, setDate] = useState(todayInput);
   const [loading, setLoading] = useState(false);
   const [isFocused, setIsFocused] = useState(null);
   const [error, setError] = useState("");
@@ -56,6 +81,7 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
     setQty("");
     setUnit(DEFAULT_UNIT[category.id] || "pcs");
     setPaymentMode("digital");
+    setDate(todayInput());
     setError("");
     setFiltered([]);
 
@@ -84,9 +110,7 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
   const config = categoryConfig[category.id];
   if (!config) return null;
 
-  const today = new Date().toLocaleDateString("en-GB", {
-    day: "2-digit", month: "2-digit", year: "numeric",
-  });
+  const today = todayInput();
 
   const handleSubmit = async () => {
     if (!itemName.trim() || !amount.trim()) return;
@@ -95,25 +119,29 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
     setError("");
     try {
       const amt = parseInt(amount.trim());
+      // The wallet only tracks this month's money, so a bill dated in an earlier month
+      // counts towards that month's spending but doesn't change the wallet.
+      const thisMonth = date.slice(0, 7) === today.slice(0, 7);
 
       // Save the bill and take its amount off the wallet together: one round trip, not several.
       await Promise.all([
         addDoc(collection(db, config.collection), {
           data: {
-            date: today,
+            date: toBillDate(date),
             items: itemName.trim(),
             amount: String(amt),
             paymentMode,
             ...(qty.trim() ? { qty: parseFloat(qty), unit } : {}),
           },
         }),
-        adjustWallet(paymentMode, -amt),
+        thisMonth ? adjustWallet(paymentMode, -amt) : Promise.resolve(),
       ]);
 
       setItemName("");
       setAmount("");
       setQty("");
       setPaymentMode("digital");
+      setDate(todayInput());
       onSuccess();
     } catch (err) {
       setError(err.message || "Failed to add item. Check Firestore rules.");
@@ -148,7 +176,21 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
             </div>
             <div>
               <h2 className="text-xl font-bold text-white">Add {config.name}</h2>
-              <p className="text-gray-400 text-sm">{today}</p>
+              {/* Tap to pick another date. The real date input sits invisibly on top of the
+                  button, so the phone's own date picker opens. Future dates can't be picked. */}
+              <label className="relative inline-flex items-center gap-1.5 mt-1 px-2.5 py-1 rounded-lg bg-dark-tertiary text-sm font-medium text-accent-primary cursor-pointer">
+                <FiCalendar size={14} />
+                <span>{dateLabel(date)}</span>
+                <FiChevronDown size={14} />
+                <input
+                  type="date"
+                  aria-label="Bill date"
+                  value={date}
+                  max={today}
+                  onChange={(e) => e.target.value && setDate(e.target.value > today ? today : e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+              </label>
             </div>
           </div>
           <button onClick={onClose} className="p-2 rounded-full bg-dark-tertiary hover:bg-gray-600 transition-colors">
