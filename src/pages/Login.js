@@ -1,32 +1,25 @@
 import React, { useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
-import { FiLock, FiEye, FiEyeOff } from "react-icons/fi";
-import { FcHome } from "react-icons/fc";
+import { FcHome, FcGoogle } from "react-icons/fc";
 
 const Login = () => {
   const { login } = useAuth();
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    if (!password) return;
+  const handleLogin = async () => {
     setLoading(true);
     setError("");
     try {
-      const snap = await getDoc(doc(db, "SETTINGS", "auth"));
-      const stored = snap.exists() ? snap.data().passwordHash : null;
-      if (stored && password === stored) {
-        login();
-      } else {
-        setError("Incorrect password. Try again.");
+      await login();
+    } catch (err) {
+      if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
+        setError(
+          err.code === "auth/network-request-failed"
+            ? "Connection error. Check your internet."
+            : "Couldn't sign in with Google. Try again."
+        );
       }
-    } catch {
-      setError("Connection error. Check your internet.");
     }
     setLoading(false);
   };
@@ -49,32 +42,9 @@ const Login = () => {
         style={{ background: "#fff", boxShadow: "0 8px 32px rgba(99,102,241,0.13)" }}
       >
         <h2 className="text-lg font-bold mb-1" style={{ color: "#1a1840" }}>Welcome back</h2>
-        <p className="text-sm mb-6" style={{ color: "#9ca3af" }}>Enter your password to continue</p>
+        <p className="text-sm mb-6" style={{ color: "#9ca3af" }}>Sign in with your Google account to continue</p>
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div className="relative">
-            <div className="absolute left-4 top-1/2 -translate-y-1/2">
-              <FiLock size={18} style={{ color: "#6366f1" }} />
-            </div>
-            <input
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={e => { setPassword(e.target.value); setError(""); }}
-              placeholder="Enter password"
-              className="w-full pl-11 pr-12 py-3.5 rounded-2xl text-sm font-medium"
-              style={{ background: "#eef1fb", border: "1.5px solid #dde2f4", color: "#1a1840" }}
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(p => !p)}
-              className="absolute right-4 top-1/2 -translate-y-1/2"
-              style={{ color: "#9ca3af" }}
-            >
-              {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
-            </button>
-          </div>
-
+        <div className="space-y-4">
           {error && (
             <div className="rounded-xl px-4 py-3 text-sm" style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}>
               {error}
@@ -82,17 +52,16 @@ const Login = () => {
           )}
 
           <button
-            type="submit"
-            disabled={!password || loading}
-            className="w-full py-3.5 rounded-2xl font-semibold text-sm"
-            style={{
-              background: password ? "linear-gradient(135deg, #6366f1, #4f46e5)" : "#e0e7ff",
-              color: password ? "#fff" : "#a5b4fc",
-            }}
+            type="button"
+            onClick={handleLogin}
+            disabled={loading}
+            className="w-full py-3.5 rounded-2xl font-semibold text-sm flex items-center justify-center gap-3"
+            style={{ background: "#fff", border: "1.5px solid #dde2f4", color: "#1a1840" }}
           >
-            {loading ? "Checking..." : "Login"}
+            <FcGoogle size={20} />
+            {loading ? "Signing in..." : "Continue with Google"}
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );

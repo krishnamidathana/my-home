@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Only the family's Google accounts listed below can read or change data.
+// Add or remove an email here, then run: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isFamily() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          // FAMILY_EMAILS
+        ];
+    }
+
+    match /{document=**} {
+      allow read, write: if isFamily();
+    }
+  }
+}
