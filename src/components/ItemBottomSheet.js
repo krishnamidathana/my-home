@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef } from "react";
 import { FiX, FiShoppingBag, FiDroplet, FiMeh, FiCheck, FiHeart, FiZap } from "react-icons/fi";
 import { BsCashStack, BsPhone } from "react-icons/bs";
 import { GiFruitBowl, GiMeat } from "react-icons/gi";
-import { collection, getDocs } from "firebase/firestore";
+import { addDoc, collection } from "firebase/firestore";
 import { db } from "../firebase";
-import { useExpense } from "../context/ExpenseContext";
+import { useExpense, adjustWallet } from "../context/ExpenseContext";
 
 const categoryConfig = {
   kirana:     { name: "Kirana",     icon: <FiShoppingBag size={24} />, collection: "KIRANA",    color: "from-amber-500 to-amber-600" },
@@ -30,7 +30,7 @@ const DEFAULT_UNIT = {
 };
 
 const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
-  const { refresh } = useExpense();
+  const { itemNames } = useExpense();
   const [itemName, setItemName] = useState("");
   const [amount, setAmount] = useState("");
   const [qty, setQty] = useState("");
@@ -59,22 +59,9 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
     setError("");
     setFiltered([]);
 
-    const fetchSuggestions = async () => {
-      try {
-        const config = categoryConfig[category.id];
-        const snap = await getDocs(collection(db, config.collection));
-        const names = [...new Set(
-          snap.docs
-            .map(d => d.data().data?.items?.trim())
-            .filter(Boolean)
-        )].sort();
-        setSuggestions(names);
-      } catch (_) {
-        setSuggestions([]);
-      }
-    };
-    fetchSuggestions();
-  }, [isOpen, category]);
+    // Past item names come from the data already loaded, so nothing is downloaded here.
+    setSuggestions(itemNames[category.id] || []);
+  }, [isOpen, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleNameChange = (val) => {
     setItemName(val);
@@ -107,39 +94,26 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
     setLoading(true);
     setError("");
     try {
-      const { addDoc, collection: col, doc, getDoc, setDoc } = await import("firebase/firestore");
-      const { db: firedb } = await import("../firebase");
-
       const amt = parseInt(amount.trim());
 
-      await addDoc(col(firedb, config.collection), {
-        data: {
-          date: today,
-          items: itemName.trim(),
-          amount: String(amt),
-          paymentMode,
-          ...(qty.trim() ? { qty: parseFloat(qty), unit } : {}),
-        },
-      });
-
-      // Deduct from wallet
-      const walletRef = doc(firedb, "WALLET", "main");
-      const walletSnap = await getDoc(walletRef);
-      const wallet = walletSnap.exists()
-        ? walletSnap.data()
-        : { cashInHand: 0, digitalWallet: 0 };
-
-      if (paymentMode === "cash") {
-        await setDoc(walletRef, { ...wallet, cashInHand: Math.max(0, (wallet.cashInHand || 0) - amt) });
-      } else {
-        await setDoc(walletRef, { ...wallet, digitalWallet: Math.max(0, (wallet.digitalWallet || 0) - amt) });
-      }
+      // Save the bill and take its amount off the wallet together: one round trip, not several.
+      await Promise.all([
+        addDoc(collection(db, config.collection), {
+          data: {
+            date: today,
+            items: itemName.trim(),
+            amount: String(amt),
+            paymentMode,
+            ...(qty.trim() ? { qty: parseFloat(qty), unit } : {}),
+          },
+        }),
+        adjustWallet(paymentMode, -amt),
+      ]);
 
       setItemName("");
       setAmount("");
       setQty("");
       setPaymentMode("digital");
-      await refresh();
       onSuccess();
     } catch (err) {
       setError(err.message || "Failed to add item. Check Firestore rules.");

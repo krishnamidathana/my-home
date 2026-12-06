@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, getDoc, runTransaction, increment } from "firebase/firestore";
 import { db } from "../firebase";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.min.css";
@@ -26,7 +26,7 @@ const formatMonth = (m) => {
 const EMPTY_CATS = Object.fromEntries(CATEGORY_FIELDS.map(f => [f.id, ""]));
 
 const Addestimate = () => {
-  const { refresh, selectedMonth, carryForward } = useExpense();
+  const { selectedMonth, currentMonth, carryForward } = useExpense();
 
   const [cash, setCash] = useState("");
   const [digital, setDigital] = useState("");
@@ -66,18 +66,31 @@ const Addestimate = () => {
         ...Object.fromEntries(CATEGORY_FIELDS.map(f => [f.id, parseInt(categories[f.id]) || 0])),
       };
 
-      await setDoc(doc(db, "ESTIMATES", selectedMonth), saveData);
+      const estimateRef = doc(db, "ESTIMATES", selectedMonth);
+      const walletRef = doc(db, "WALLET", "main");
 
-      // Initialise wallet with the entered cash & digital amounts
-      const walletSnap = await getDoc(doc(db, "WALLET", "main"));
-      const existingWallet = walletSnap.exists() ? walletSnap.data() : {};
-      await setDoc(doc(db, "WALLET", "main"), {
-        ...existingWallet,
-        cashInHand: cashAmt,
-        digitalWallet: digitalAmt,
+      // Saved as one transaction, so the budget and the wallet can't get out of step.
+      await runTransaction(db, async (tx) => {
+        const previous = await tx.get(estimateRef);
+        tx.set(estimateRef, saveData);
+
+        // The wallet holds this month's money, so only this month's budget moves it.
+        if (selectedMonth !== currentMonth) return;
+
+        const old = previous.exists() ? previous.data() : {};
+        const firstBudgetOfMonth = !(old.cash || 0) && !(old.digital || 0);
+        if (firstBudgetOfMonth) {
+          // Start the month's wallet with the money entered.
+          tx.set(walletRef, { cashInHand: cashAmt, digitalWallet: digitalAmt }, { merge: true });
+        } else {
+          // Budget changed mid-month: move the wallet by the difference only,
+          // so money already spent this month stays deducted.
+          tx.set(walletRef, {
+            cashInHand: increment(cashAmt - (old.cash || 0)),
+            digitalWallet: increment(digitalAmt - (old.digital || 0)),
+          }, { merge: true });
+        }
       });
-
-      await refresh();
       toast.success("Budget saved!", { position: "top-center", theme: "dark", autoClose: 3000 });
     } catch (err) {
       toast.error(err.message || "Failed to save", { position: "top-center", theme: "dark" });

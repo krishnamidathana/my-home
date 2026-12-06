@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase";
-import { useExpense } from "../context/ExpenseContext";
+import { useExpense, adjustWallet, isCurrentMonthBill } from "../context/ExpenseContext";
 import { RiDeleteBin6Fill } from "react-icons/ri";
 import { FiShoppingBag, FiDroplet, FiX, FiChevronLeft, FiChevronRight, FiHeart, FiZap, FiEdit2, FiCheck } from "react-icons/fi";
 import { GiFruitBowl, GiMeat } from "react-icons/gi";
@@ -95,7 +95,7 @@ const ConcentricRings = ({ budget, spent, balance }) => {
   );
 };
 
-const CategoryDetailSheet = ({ categoryId, onClose, categoryData, estimates, categoryTotals, deleteItem, onRefresh }) => {
+const CategoryDetailSheet = ({ categoryId, onClose, categoryData, estimates, categoryTotals, deleteItem }) => {
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [saving, setSaving] = useState(false);
@@ -130,7 +130,16 @@ const CategoryDetailSheet = ({ categoryId, onClose, categoryData, estimates, cat
   const saveEdit = async (item) => {
     setSaving(true);
     try {
-      await updateDoc(doc(db, config.collection, item.id), {
+      // Move the wallet by exactly what changed: give back the old amount, take the new one.
+      const oldAmt = parseInt(item.data?.amount) || 0;
+      const newAmt = parseInt(editForm.amount) || 0;
+      const oldMode = item.data?.paymentMode || "digital";
+      const newMode = editForm.paymentMode;
+      const walletChanges = !isCurrentMonthBill(item) ? []
+        : oldMode === newMode ? [adjustWallet(newMode, oldAmt - newAmt)]
+        : [adjustWallet(oldMode, oldAmt), adjustWallet(newMode, -newAmt)];
+
+      await Promise.all([...walletChanges, updateDoc(doc(db, config.collection, item.id), {
         data: {
           ...item.data,
           items: editForm.items.trim(),
@@ -138,9 +147,8 @@ const CategoryDetailSheet = ({ categoryId, onClose, categoryData, estimates, cat
           ...(editForm.qty ? { qty: parseFloat(editForm.qty), unit: editForm.unit } : { qty: null, unit: null }),
           paymentMode: editForm.paymentMode,
         },
-      });
+      })]);
       setEditingId(null);
-      onRefresh();
     } catch (e) {
       console.error(e);
     }
@@ -331,7 +339,7 @@ const Viewbills = () => {
   const {
     loading, estimates, categoryData, categoryTotals,
     spentTotal, totalBudget, balance, carryForward,
-    selectedMonth, setSelectedMonth, currentMonth, refresh,
+    selectedMonth, setSelectedMonth, currentMonth, error,
   } = useExpense();
 
   const [activeCategory, setActiveCategory] = useState(null);
@@ -352,9 +360,13 @@ const Viewbills = () => {
     if (shouldDelete) {
       try {
         const config = categoryConfig[categoryId];
-        await deleteDoc(doc(db, config.collection, itemId));
+        const item = (categoryData[categoryId] || []).find(i => i.id === itemId);
+        // Give the bill's amount back to the wallet it was paid from.
+        const refund = item && isCurrentMonthBill(item)
+          ? adjustWallet(item.data?.paymentMode || "digital", parseInt(item.data?.amount) || 0)
+          : null;
+        await Promise.all([deleteDoc(doc(db, config.collection, itemId)), refund]);
         setActiveCategory(null);
-        refresh();
       } catch (error) {
         console.error("Error deleting:", error);
       }
@@ -382,6 +394,12 @@ const Viewbills = () => {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="rounded-xl px-4 py-3 mb-3 text-sm" style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}>
+          {error}
+        </div>
+      )}
 
       {/* Ring chart */}
       <div className="bg-dark-secondary rounded-xl p-5 mb-3">
@@ -510,7 +528,6 @@ const Viewbills = () => {
         estimates={estimates}
         categoryTotals={categoryTotals}
         deleteItem={deleteItem}
-        onRefresh={refresh}
       />
     </div>
   );

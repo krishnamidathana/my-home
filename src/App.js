@@ -17,7 +17,7 @@ import { ExpenseProvider } from "./context/ExpenseContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 
 function AppInner() {
-  const { isLoggedIn, checking } = useAuth();
+  const { user, isLoggedIn, checking } = useAuth();
   const [isAddSheetOpen, setIsAddSheetOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [isItemSheetOpen, setIsItemSheetOpen] = useState(false);
@@ -55,7 +55,8 @@ function AppInner() {
   };
 
   return (
-    <ExpenseProvider>
+    // Keyed by account, so switching accounts starts with no data from the last one.
+    <ExpenseProvider key={user.uid}>
       <HashRouter>
         <Navbar />
         <div className="App min-h-screen pb-24 pt-14 md:pt-16">

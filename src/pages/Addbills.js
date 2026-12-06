@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { db } from "../firebase";
 import { addDoc, collection } from "firebase/firestore";
-import { useExpense } from "../context/ExpenseContext";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.min.css";
 import {
@@ -16,7 +15,6 @@ import {
 import { GiFruitBowl, GiMeat } from "react-icons/gi";
 
 const Addbills = () => {
-  const { refresh } = useExpense();
   const [data, setData] = useState({
     date: "",
     category: "",
@@ -55,7 +53,6 @@ const Addbills = () => {
     try {
       const collectionRef = collection(db, data.category);
       await addDoc(collectionRef, { data });
-      await refresh();
 
       toast.success("Bill Added Successfully", {
         position: "top-center",

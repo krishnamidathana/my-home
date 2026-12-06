@@ -1,6 +1,4 @@
-import React, { useEffect, useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import React from "react";
 import { useExpense } from "../context/ExpenseContext";
 import { BsCashStack, BsPhone } from "react-icons/bs";
 import { MdAccountBalanceWallet } from "react-icons/md";
@@ -8,23 +6,8 @@ import { Link } from "react-router-dom";
 import { FiArrowRight } from "react-icons/fi";
 
 const Wallet = () => {
-  const { carryForward, balance, estimates, spentTotal, loading } = useExpense();
-  const [wallet, setWallet] = useState({ cashInHand: 0, digitalWallet: 0 });
-  const [walletLoading, setWalletLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchWallet = async () => {
-      try {
-        const snap = await getDoc(doc(db, "WALLET", "main"));
-        if (snap.exists()) setWallet(snap.data());
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setWalletLoading(false);
-      }
-    };
-    fetchWallet();
-  }, []);
+  // The wallet comes live from the shared data, so it updates as soon as a bill is saved.
+  const { carryForward, balance, estimates, wallet, loading, error } = useExpense();
 
   const startingCash    = estimates.cash || 0;
   const startingDigital = estimates.digital || 0;
@@ -35,9 +18,10 @@ const Wallet = () => {
   const spentCash    = Math.max(0, startingCash - currentCash);
   const spentDigital = Math.max(0, startingDigital - currentDigital);
 
-  if (loading || walletLoading) {
+  if (loading) {
     return (
-      <div className="min-h-screen bg-dark-primary flex items-center justify-center">
+      <div className="min-h-screen bg-dark-primary flex flex-col items-center justify-center gap-4 px-6">
+        {error && <p className="text-sm text-center" style={{ color: "#dc2626" }}>{error}</p>}
         <div className="w-10 h-10 rounded-full border-2 border-accent-primary border-t-transparent animate-spin" />
       </div>
     );
@@ -89,7 +73,7 @@ const Wallet = () => {
           <div className="mt-3 h-1.5 bg-dark-tertiary rounded-full overflow-hidden">
             <div
               className="h-full bg-green-500 rounded-full transition-all"
-              style={{ width: `${Math.min(100, (currentCash / startingCash) * 100)}%` }}
+              style={{ width: `${startingCash > 0 ? Math.max(0, Math.min(100, (currentCash / startingCash) * 100)) : 0}%` }}
             />
           </div>
         )}
@@ -118,7 +102,7 @@ const Wallet = () => {
           <div className="mt-3 h-1.5 bg-dark-tertiary rounded-full overflow-hidden">
             <div
               className="h-full bg-blue-500 rounded-full transition-all"
-              style={{ width: `${Math.min(100, (currentDigital / startingDigital) * 100)}%` }}
+              style={{ width: `${startingDigital > 0 ? Math.max(0, Math.min(100, (currentDigital / startingDigital) * 100)) : 0}%` }}
             />
           </div>
         )}

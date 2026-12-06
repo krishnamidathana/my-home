@@ -6,7 +6,8 @@ import {
   signInWithRedirect,
   signOut,
 } from "firebase/auth";
-import { auth } from "../firebase";
+import { clearIndexedDbPersistence, terminate } from "firebase/firestore";
+import { auth, db } from "../firebase";
 
 const AuthContext = createContext();
 export const useAuth = () => useContext(AuthContext);
@@ -45,7 +46,18 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => signOut(auth);
+  // Signing out also wipes the copy of the data kept on this device, so the next
+  // person to use it can't see it. Reloading starts Firestore fresh.
+  const logout = async () => {
+    await signOut(auth);
+    try {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch (e) {
+      console.error("Couldn't clear the offline data:", e);
+    }
+    window.location.reload();
+  };
 
   return (
     <AuthContext.Provider value={{ user, isLoggedIn: !!user, login, logout, checking }}>

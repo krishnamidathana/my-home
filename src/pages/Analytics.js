@@ -1,10 +1,8 @@
-import React, { useMemo, useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   PieChart, Pie, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, Cell, ResponsiveContainer,
 } from "recharts";
-import { collection, getDocs } from "firebase/firestore";
-import { db } from "../firebase";
 import { useExpense } from "../context/ExpenseContext";
 import { FiChevronLeft, FiChevronRight, FiX } from "react-icons/fi";
 
@@ -24,13 +22,6 @@ const formatMonth = (m) => {
 };
 
 // parse DD/MM/YYYY → YYYY-MM
-const parseItemMonth = (dateStr) => {
-  if (!dateStr) return null;
-  const parts = dateStr.split("/");
-  if (parts.length !== 3) return null;
-  return `${parts[2]}-${parts[1]}`;
-};
-
 const SkeletonBlock = ({ h = "h-36" }) => (
   <div className={`bg-dark-secondary rounded-xl p-4 animate-pulse ${h}`} />
 );
@@ -144,39 +135,25 @@ const Analytics = () => {
   const {
     loading, categoryData, categoryTotals, estimates,
     spentTotal, totalBudget, balance,
-    selectedMonth, setSelectedMonth, currentMonth,
+    selectedMonth, setSelectedMonth, currentMonth, monthlySpent,
   } = useExpense();
 
-  const [allMonthlyData, setAllMonthlyData] = useState([]);
   const [trendRange, setTrendRange] = useState(6);
   const [activeCat, setActiveCat] = useState(null);
   const [itemsExpanded, setItemsExpanded] = useState(null);
 
-  // Fetch all items across all months for the trend chart
-  useEffect(() => {
-    const fetchAllMonths = async () => {
-      const allCollections = ["KIRANA","VEGETABLES","MILK","MEAT","PETROL","MEDICINE","OTHERS"];
-      const monthlySpent = {};
-      for (const col of allCollections) {
-        const snap = await getDocs(collection(db, col));
-        snap.docs.forEach(d => {
-          const month = parseItemMonth(d.data().data?.date);
-          if (month) {
-            monthlySpent[month] = (monthlySpent[month] || 0) + (parseInt(d.data().data?.amount) || 0);
-          }
-        });
-      }
-      const sorted = Object.entries(monthlySpent)
+  // Spending per month for the trend chart, from the data already loaded.
+  const allMonthlyData = useMemo(
+    () =>
+      Object.entries(monthlySpent)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([month, spent]) => ({
           month,
           label: new Date(month + "-01").toLocaleString("en-IN", { month: "short", year: "2-digit" }),
           spent,
-        }));
-      setAllMonthlyData(sorted);
-    };
-    fetchAllMonths();
-  }, []);
+        })),
+    [monthlySpent]
+  );
 
   const goPrev = () => {
     const [y, m] = selectedMonth.split("-").map(Number);
