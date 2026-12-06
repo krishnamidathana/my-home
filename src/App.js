@@ -47,10 +47,11 @@ function AppInner() {
     setSelectedCategory(null);
   };
 
-  const handleSuccess = () => {
+  // offline: the bill is stored on the phone but hasn't reached Firebase yet.
+  const handleSuccess = ({ offline } = {}) => {
     setIsItemSheetOpen(false);
     setSelectedCategory(null);
-    setShowSuccess(true);
+    setShowSuccess(offline ? "offline" : "saved");
   };
 
   return (
@@ -83,7 +84,11 @@ function AppInner() {
           onSuccess={handleSuccess}
         />
 
-        <SuccessCard isVisible={showSuccess} onClose={() => setShowSuccess(false)} />
+        <SuccessCard
+          isVisible={!!showSuccess}
+          offline={showSuccess === "offline"}
+          onClose={() => setShowSuccess(false)}
+        />
       </HashRouter>
     </ExpenseProvider>
   );

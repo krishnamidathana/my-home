@@ -53,6 +53,11 @@ const dateLabel = (value) => {
   return picked.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 };
 
+// How long the sheet waits for Firebase to confirm a save. The bill is stored on the phone
+// straight away, so if there's no internet we stop waiting and it uploads by itself later.
+const SAVE_WAIT_MS = 5000;
+const OFFLINE_WAIT_MS = 800;
+
 const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
   const { itemNames } = useExpense();
   const [itemName, setItemName] = useState("");
@@ -113,7 +118,7 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
   const today = todayInput();
 
   const handleSubmit = async () => {
-    if (!itemName.trim() || !amount.trim()) return;
+    if (!itemName.trim() || !amount.trim() || loading) return;
 
     setLoading(true);
     setError("");
@@ -124,7 +129,7 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
       const thisMonth = date.slice(0, 7) === today.slice(0, 7);
 
       // Save the bill and take its amount off the wallet together: one round trip, not several.
-      await Promise.all([
+      const save = Promise.all([
         addDoc(collection(db, config.collection), {
           data: {
             date: toBillDate(date),
@@ -137,12 +142,24 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
         thisMonth ? adjustWallet(paymentMode, -amt) : Promise.resolve(),
       ]);
 
+      // The save only finishes once Firebase confirms it, which never happens without
+      // internet. Wait a few seconds at most (less if the phone already knows it's offline).
+      let timer;
+      const waited = new Promise((resolve) => {
+        timer = setTimeout(() => resolve("waited"), navigator.onLine ? SAVE_WAIT_MS : OFFLINE_WAIT_MS);
+      });
+      const result = await Promise.race([save.then(() => "saved"), waited]);
+      clearTimeout(timer);
+      if (result === "waited") {
+        save.catch((err) => console.error("Bill didn't upload:", err));
+      }
+
       setItemName("");
       setAmount("");
       setQty("");
       setPaymentMode("digital");
       setDate(todayInput());
-      onSuccess();
+      onSuccess({ offline: result === "waited" });
     } catch (err) {
       setError(err.message || "Failed to add item. Check Firestore rules.");
     } finally {
@@ -158,11 +175,27 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
     }`;
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end" onClick={onClose}>
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end"
+      onClick={() => !loading && onClose()}
+    >
       <div
-        className="w-full max-w-lg mx-auto bg-dark-secondary rounded-t-3xl p-5 pb-8 animate-slide-up"
+        className="relative w-full max-w-lg mx-auto bg-dark-secondary rounded-t-3xl p-5 pb-8 animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* While saving, cover the sheet so nothing can be changed or closed until it's done. */}
+        {loading && (
+          <div
+            className="absolute inset-0 z-20 rounded-t-3xl flex flex-col items-center justify-center"
+            style={{ background: "rgba(255,255,255,0.88)", backdropFilter: "blur(2px)" }}
+            role="status"
+            aria-live="polite"
+          >
+            <div className="w-12 h-12 rounded-full border-4 border-accent-primary border-t-transparent animate-spin mb-4" />
+            <p className="text-lg font-semibold text-white">Saving, please wait...</p>
+          </div>
+        )}
+
         {/* Drag Handle */}
         <div className="flex justify-center mb-4">
           <div className="w-12 h-1.5 bg-gray-600 rounded-full" />
@@ -193,7 +226,7 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
               </label>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-full bg-dark-tertiary hover:bg-gray-600 transition-colors">
+          <button onClick={onClose} disabled={loading} className="p-2 rounded-full bg-dark-tertiary hover:bg-gray-600 transition-colors">
             <FiX className="text-white" size={22} />
           </button>
         </div>
@@ -331,12 +364,19 @@ const ItemBottomSheet = ({ isOpen, category, onClose, onSuccess }) => {
             onClick={handleSubmit}
             disabled={!itemName.trim() || !amount.trim() || loading}
             className={`w-full py-4 rounded-2xl font-semibold text-lg transition-all flex items-center justify-center space-x-2 ${
-              itemName.trim() && amount.trim()
+              loading
+                ? "bg-gradient-to-r from-accent-primary to-blue-600 text-white opacity-70 cursor-wait"
+                : itemName.trim() && amount.trim()
                 ? "bg-gradient-to-r from-accent-primary to-blue-600 text-white hover:scale-[1.02] shadow-lg shadow-blue-500/25"
                 : "bg-dark-tertiary text-gray-500 cursor-not-allowed"
             }`}
           >
-            {loading ? <span>Adding...</span> : (
+            {loading ? (
+              <>
+                <span className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                <span>Please wait...</span>
+              </>
+            ) : (
               <>
                 <FiCheck size={20} />
                 <span>Add Item</span>
