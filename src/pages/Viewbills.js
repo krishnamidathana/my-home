@@ -386,7 +386,7 @@ const Viewbills = () => {
       {/* Ring chart */}
       <div className="bg-dark-secondary rounded-xl p-5 mb-3">
         {loading ? <SkeletonRing /> : (
-          <ConcentricRings budget={totalBudget + carryForward} spent={spentTotal} balance={balance} />
+          <ConcentricRings budget={totalBudget} spent={spentTotal} balance={balance} />
         )}
       </div>
 
