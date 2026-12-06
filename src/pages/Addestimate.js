@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.min.css";
@@ -68,7 +68,8 @@ const Addestimate = () => {
 
     try {
       const docRef = doc(db, "TOTALS", "gr27oRxD0MX7MLeX44cx");
-      await updateDoc(docRef, data);
+      // merge creates the record if it is missing and keeps other fields.
+      await setDoc(docRef, data, { merge: true });
       
       toast.success("Estimate Added Successfully", {
         position: "top-center",

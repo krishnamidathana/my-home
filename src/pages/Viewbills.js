@@ -44,6 +44,8 @@ const Viewbills = () => {
     const getTotals = async () => {
       const datacollectionRef = doc(db, "TOTALS", "gr27oRxD0MX7MLeX44cx");
       const totalsData = await getDoc(datacollectionRef);
+      // No estimate saved yet: keep the totals empty so the page shows ₹0.
+      if (!totalsData.exists()) return;
       const {
         kiranaAmount,
         milkAmount,
