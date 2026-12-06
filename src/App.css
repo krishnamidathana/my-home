@@ -1,5 +1,5 @@
 .App {
-  text-align: center;
+  text-align: left;
 }
 
 .App-logo {
@@ -8,9 +8,6 @@
 }
 * {
   list-style: none;
-}
-::-webkit-scrollbar {
-  display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {

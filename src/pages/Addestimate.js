@@ -1,268 +1,214 @@
-import React, { useEffect, useState, useRef } from "react";
-import { doc, setDoc } from "firebase/firestore";
+import React, { useEffect, useState } from "react";
+import { doc, setDoc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.min.css";
-import { FiDollarSign, FiShoppingBag, FiCoffee, FiDroplet, FiMeh, FiPlus } from "react-icons/fi";
+import { FiShoppingBag, FiDroplet, FiMeh, FiPlus, FiHeart, FiZap } from "react-icons/fi";
+import { BsCashStack, BsPhone } from "react-icons/bs";
 import { GiFruitBowl, GiMeat } from "react-icons/gi";
+import { useExpense } from "../context/ExpenseContext";
+
+const CATEGORY_FIELDS = [
+  { id: "kirana",     label: "Kirana",     icon: <FiShoppingBag className="text-amber-400" />,  color: "border-amber-500",   bgColor: "bg-amber-500/10" },
+  { id: "vegetables", label: "Vegetables", icon: <GiFruitBowl className="text-emerald-400" />,  color: "border-emerald-500", bgColor: "bg-emerald-500/10" },
+  { id: "milk",       label: "Milk",       icon: <FiDroplet className="text-sky-400" />,         color: "border-sky-500",     bgColor: "bg-sky-500/10" },
+  { id: "meat",       label: "Meat",       icon: <GiMeat className="text-rose-400" />,           color: "border-rose-500",    bgColor: "bg-rose-500/10" },
+  { id: "petrol",     label: "Petrol",     icon: <FiZap className="text-yellow-400" />,          color: "border-yellow-500",  bgColor: "bg-yellow-500/10" },
+  { id: "medicine",   label: "Medicine",   icon: <FiHeart className="text-pink-400" />,          color: "border-pink-500",    bgColor: "bg-pink-500/10" },
+  { id: "others",     label: "Others",     icon: <FiMeh className="text-purple-400" />,          color: "border-purple-500",  bgColor: "bg-purple-500/10" },
+];
+
+const formatMonth = (m) => {
+  const [year, month] = m.split("-");
+  return new Date(year, month - 1).toLocaleString("en-IN", { month: "long", year: "numeric" });
+};
+
+const EMPTY_CATS = Object.fromEntries(CATEGORY_FIELDS.map(f => [f.id, ""]));
 
 const Addestimate = () => {
-  // Refs for form inputs
-  const refs = {
-    addOverAllAmount: useRef(null),
-    otherBills: useRef(null),
-    kiranaAmount: useRef(null),
-    vegatablesAmount: useRef(null),
-    milkAmount: useRef(null),
-    meatAmount: useRef(null),
-  };
+  const { refresh, selectedMonth, carryForward } = useExpense();
 
-  const [data, setData] = useState({
-    addOverAllAmount: "",
-    otherBills: "",
-    kiranaAmount: "",
-    vegatablesAmount: "",
-    milkAmount: "",
-    meatAmount: "",
-  });
+  const [cash, setCash] = useState("");
+  const [digital, setDigital] = useState("");
+  const [categories, setCategories] = useState(EMPTY_CATS);
 
-  const [displayTotal, setDisplayTotal] = useState(0);
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
-
-  // Handle window resize
+  // Load existing estimates for selected month
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+    const load = async () => {
+      const snap = await getDoc(doc(db, "ESTIMATES", selectedMonth));
+      if (snap.exists()) {
+        const d = snap.data();
+        setCash(d.cash || "");
+        setDigital(d.digital || "");
+        setCategories(Object.fromEntries(CATEGORY_FIELDS.map(f => [f.id, d[f.id] || ""])));
+      } else {
+        setCash("");
+        setDigital("");
+        setCategories(EMPTY_CATS);
+      }
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    load();
+  }, [selectedMonth]);
 
-  // Calculate total
-  useEffect(() => {
-    const othersv = parseInt(data.otherBills) || 0;
-    const kiranav = parseInt(data.kiranaAmount) || 0;
-    const vegetablesv = parseInt(data.vegatablesAmount) || 0;
-    const milkv = parseInt(data.milkAmount) || 0;
-    const meatv = parseInt(data.meatAmount) || 0;
-    setDisplayTotal(othersv + kiranav + vegetablesv + milkv + meatv);
-  }, [data]);
+  const cashAmt     = parseInt(cash) || 0;
+  const digitalAmt  = parseInt(digital) || 0;
+  const totalBudget = cashAmt + digitalAmt + carryForward;
+  const allocated   = CATEGORY_FIELDS.reduce((acc, f) => acc + (parseInt(categories[f.id]) || 0), 0);
+  const remaining   = totalBudget - allocated;
 
-  const handleTotals = async (event) => {
-    event.preventDefault();
-    
-    // Check if all fields are filled
-    const isAnyFieldEmpty = Object.values(data).some(value => !value);
-    if (isAnyFieldEmpty) {
-      toast.error("Please fill all input fields", {
-        position: "top-center",
-        autoClose: 5000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-      });
-      return;
-    }
-
+  const handleSave = async (e) => {
+    e.preventDefault();
     try {
-      const docRef = doc(db, "TOTALS", "gr27oRxD0MX7MLeX44cx");
-      // merge creates the record if it is missing and keeps other fields.
-      await setDoc(docRef, data, { merge: true });
-      
-      toast.success("Estimate Added Successfully", {
-        position: "top-center",
-        autoClose: 5000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
+      const saveData = {
+        cash: cashAmt,
+        digital: digitalAmt,
+        totalBudget,
+        ...Object.fromEntries(CATEGORY_FIELDS.map(f => [f.id, parseInt(categories[f.id]) || 0])),
+      };
+
+      await setDoc(doc(db, "ESTIMATES", selectedMonth), saveData);
+
+      // Initialise wallet with the entered cash & digital amounts
+      const walletSnap = await getDoc(doc(db, "WALLET", "main"));
+      const existingWallet = walletSnap.exists() ? walletSnap.data() : {};
+      await setDoc(doc(db, "WALLET", "main"), {
+        ...existingWallet,
+        cashInHand: cashAmt,
+        digitalWallet: digitalAmt,
       });
 
-      // Reset form
-      setData({
-        addOverAllAmount: "",
-        otherBills: "",
-        kiranaAmount: "",
-        vegatablesAmount: "",
-        milkAmount: "",
-        meatAmount: "",
-      });
-
-      // Clear all input fields
-      Object.values(refs).forEach(ref => {
-        if (ref.current) ref.current.value = "";
-      });
-
-    } catch (error) {
-      toast.error(error.message || "Failed to update estimate", {
-        position: "top-center",
-        autoClose: 5000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-      });
+      await refresh();
+      toast.success("Budget saved!", { position: "top-center", theme: "dark", autoClose: 3000 });
+    } catch (err) {
+      toast.error(err.message || "Failed to save", { position: "top-center", theme: "dark" });
     }
   };
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setData(prev => ({ ...prev, [name]: value }));
-  };
-
-  // Category configuration
-  const categories = [
-    {
-      id: "addOverAllAmount",
-      label: "Total Bills Estimate",
-      icon: <FiDollarSign className="text-blue-500" />,
-      ref: refs.addOverAllAmount,
-      color: "bg-blue-50",
-      borderColor: "border-blue-200"
-    },
-    {
-      id: "otherBills",
-      label: "Other Fixed Bills",
-      icon: <FiMeh className="text-purple-500" />,
-      ref: refs.otherBills,
-      color: "bg-purple-50",
-      borderColor: "border-purple-200"
-    },
-    {
-      id: "kiranaAmount",
-      label: "Kirana Estimate",
-      icon: <FiShoppingBag className="text-amber-500" />,
-      ref: refs.kiranaAmount,
-      color: "bg-amber-50",
-      borderColor: "border-amber-200"
-    },
-    {
-      id: "vegatablesAmount",
-      label: "Vegetables Estimate",
-      icon: <GiFruitBowl className="text-emerald-500" />,
-      ref: refs.vegatablesAmount,
-      color: "bg-emerald-50",
-      borderColor: "border-emerald-200"
-    },
-    {
-      id: "milkAmount",
-      label: "Dairy Estimate",
-      icon: <FiDroplet className="text-blue-400" />,
-      ref: refs.milkAmount,
-      color: "bg-blue-50",
-      borderColor: "border-blue-200"
-    },
-    {
-      id: "meatAmount",
-      label: "Meat Estimate",
-      icon: <GiMeat className="text-red-500" />,
-      ref: refs.meatAmount,
-      color: "bg-red-50",
-      borderColor: "border-red-200"
-    }
-  ];
+  const remainingColor =
+    remaining === 0 ? "text-green-400" :
+    remaining < 0  ? "text-red-400"   : "text-yellow-400";
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+    <div className="min-h-screen bg-dark-primary p-3 md:p-6 pb-28 max-w-lg mx-auto">
       <ToastContainer />
-      
-      <div className="max-w-6xl mx-auto">
-        {/* <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-800">Add Monthly Estimate</h1>
-          <p className="text-gray-600">Set your budget estimates for different categories</p>
-        </div> */}
 
-        <div className="flex flex-col lg:flex-row gap-8 mt-8">
-          {/* Form Section */}
-          <div className="flex-1">
-            <form onSubmit={handleTotals} className="bg-white rounded-xl shadow-md p-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {categories.map((category) => (
-                  <div 
-                    key={category.id} 
-                    className={`p-4 rounded-lg border ${category.borderColor} ${category.color}`}
-                  >
-                    <label htmlFor={category.id} className="block text-sm font-medium text-gray-700 mb-1">
-                      <div className="flex items-center">
-                        {category.icon}
-                        <span className="ml-2">{category.label}</span>
-                      </div>
-                    </label>
-                    <div className="relative mt-1 rounded-md shadow-sm">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <span className="text-gray-500">₹</span>
-                      </div>
-                      <input
-                        type="number"
-                        id={category.id}
-                        name={category.id}
-                        ref={category.ref}
-                        onChange={handleInputChange}
-                        className="block w-full pl-8 pr-12 py-3 border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
-                        placeholder="0"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-5">
+        <h1 className="text-xl font-bold text-white">Set Budget</h1>
+        <span className="text-gray-400 text-sm bg-dark-secondary px-3 py-1.5 rounded-lg">
+          {formatMonth(selectedMonth)}
+        </span>
+      </div>
 
-              <div className="mt-8 flex justify-center">
-                <button
-                  type="submit"
-                  className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                >
-                  <FiPlus className="mr-2" />
-                  Save Estimates
-                </button>
-              </div>
-            </form>
+      <form onSubmit={handleSave} className="space-y-4">
+
+        {/* Cash + Digital inputs */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="bg-dark-secondary rounded-2xl p-4">
+            <div className="flex items-center space-x-2 mb-2">
+              <BsCashStack className="text-green-400" size={16} />
+              <span className="text-gray-400 text-sm">Cash</span>
+            </div>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">₹</span>
+              <input
+                type="number"
+                value={cash}
+                onChange={e => setCash(e.target.value)}
+                placeholder="0"
+                className="w-full pl-7 pr-3 py-2.5 bg-dark-tertiary rounded-xl text-white text-lg font-bold"
+              />
+            </div>
           </div>
-
-          {/* Total Estimate Section */}
-          <div className="lg:w-1/3">
-            <div className="bg-white rounded-xl shadow-md p-6 h-full">
-              <h2 className="text-xl font-semibold text-gray-800 mb-4">Estimated Budget Summary</h2>
-              
-              <div className="space-y-4">
-                {categories.slice(1).map(category => (
-                  data[category.id] && (
-                    <div key={category.id} className="flex justify-between items-center">
-                      <span className="text-gray-600">{category.label}</span>
-                      <span className="font-medium">₹{data[category.id]}</span>
-                    </div>
-                  )
-                ))}
-              </div>
-
-              <div className="mt-8 pt-4 border-t border-gray-200">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-semibold">Subtotal</span>
-                  <span className="text-lg font-semibold">₹{displayTotal}</span>
-                </div>
-              </div>
-
-              {data.addOverAllAmount && (
-                <div className="mt-4 pt-4 border-t border-gray-200">
-                  <div className="flex justify-between items-center">
-                    <span className="text-lg font-semibold">Total Budget</span>
-                    <span className="text-lg font-semibold">₹{data.addOverAllAmount}</span>
-                  </div>
-                  <div className="mt-2 flex justify-between items-center">
-                    <span className="text-gray-600">Remaining</span>
-                    <span className={`font-medium ${displayTotal > data.addOverAllAmount ? 'text-red-500' : 'text-green-500'}`}>
-                      ₹{data.addOverAllAmount - displayTotal}
-                    </span>
-                  </div>
-                </div>
-              )}
+          <div className="bg-dark-secondary rounded-2xl p-4">
+            <div className="flex items-center space-x-2 mb-2">
+              <BsPhone className="text-blue-400" size={16} />
+              <span className="text-gray-400 text-sm">Digital</span>
+            </div>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">₹</span>
+              <input
+                type="number"
+                value={digital}
+                onChange={e => setDigital(e.target.value)}
+                placeholder="0"
+                className="w-full pl-7 pr-3 py-2.5 bg-dark-tertiary rounded-xl text-white text-lg font-bold"
+              />
             </div>
           </div>
         </div>
-      </div>
+
+        {/* Total Budget summary */}
+        <div className="bg-dark-secondary rounded-2xl p-4 space-y-2">
+          {carryForward > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-400">Carry Forward</span>
+              <span className="text-green-400 font-medium">+₹{carryForward.toLocaleString()}</span>
+            </div>
+          )}
+          <div className="flex justify-between items-center">
+            <span className="text-white font-semibold">Total Budget</span>
+            <span className="text-white font-bold text-xl">₹{totalBudget.toLocaleString()}</span>
+          </div>
+        </div>
+
+        {/* Category inputs */}
+        <div>
+          <p className="text-gray-400 text-xs font-medium uppercase tracking-wider mb-3">
+            Distribute across categories
+          </p>
+          <div className="space-y-2">
+            {CATEGORY_FIELDS.map(field => (
+              <div
+                key={field.id}
+                className={`flex items-center bg-dark-secondary rounded-xl px-4 py-3 border-l-4 ${field.color}`}
+              >
+                <div className={`p-1.5 rounded-lg ${field.bgColor} mr-3`}>
+                  {field.icon}
+                </div>
+                <span className="text-white text-sm flex-1">{field.label}</span>
+                <div className="relative w-28">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">₹</span>
+                  <input
+                    type="number"
+                    value={categories[field.id]}
+                    onChange={e => setCategories(p => ({ ...p, [field.id]: e.target.value }))}
+                    placeholder="0"
+                    className="w-full pl-7 pr-2 py-2 bg-dark-tertiary rounded-lg text-white text-sm text-right"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Allocated / Remaining */}
+        <div className="bg-dark-secondary rounded-2xl p-4 space-y-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-400">Allocated</span>
+            <span className="text-white font-medium">₹{allocated.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between items-center border-t border-dark-tertiary pt-2">
+            <span className="text-white font-semibold">Remaining</span>
+            <span className={`font-bold text-lg ${remainingColor}`}>
+              {remaining === 0 ? "₹0 ✓" : `₹${Math.abs(remaining).toLocaleString()} ${remaining < 0 ? "over" : "left"}`}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={remaining !== 0}
+          className={`w-full py-4 rounded-2xl font-semibold flex items-center justify-center space-x-2 transition-all ${
+            remaining === 0
+              ? "bg-gradient-to-r from-accent-primary to-blue-600 text-white"
+              : "bg-dark-tertiary text-gray-500 cursor-not-allowed"
+          }`}
+        >
+          <FiPlus size={20} />
+          <span>{remaining === 0 ? "Save Budget" : `Allocate ₹${Math.abs(remaining).toLocaleString()} ${remaining > 0 ? "more" : "less"}`}</span>
+        </button>
+      </form>
     </div>
   );
 };
