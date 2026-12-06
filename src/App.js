@@ -9,7 +9,6 @@ import AddBottomSheet from "./components/AddBottomSheet";
 import ItemBottomSheet from "./components/ItemBottomSheet";
 import SuccessCard from "./components/SuccessCard";
 import Analytics from "./pages/Analytics";
-import ChitFund from "./pages/ChitFund";
 import Viewbills from "./pages/Viewbills";
 import Wallet from "./pages/Wallet";
 import Login from "./pages/Login";
@@ -65,7 +64,6 @@ function AppInner() {
             <Route path="/addbills" element={<Addbills />} />
             <Route path="/addestimate" element={<Addestimate />} />
             <Route path="/analytics" element={<Analytics />} />
-            <Route path="/chitfunds" element={<ChitFund />} />
             <Route path="/wallet" element={<Wallet />} />
             <Route path="*" element={<Viewbills />} />
           </Routes>

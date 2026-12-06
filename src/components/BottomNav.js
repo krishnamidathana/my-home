@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FiPlus, FiHome, FiBarChart2, FiCreditCard } from "react-icons/fi";
+import { FiPlus, FiHome, FiBarChart2 } from "react-icons/fi";
 import { MdAccountBalanceWallet } from "react-icons/md";
 
 const BottomNav = ({ onAddClick }) => {
@@ -10,7 +10,6 @@ const BottomNav = ({ onAddClick }) => {
   const navItems = [
     { path: "/dashboard",  icon: FiHome,                  label: "Home" },
     { path: "/analytics",  icon: FiBarChart2,              label: "Stats" },
-    { path: "/chitfunds",  icon: FiCreditCard,             label: "Chit" },
     { path: "/wallet",     icon: MdAccountBalanceWallet,   label: "Wallet" },
   ];
 

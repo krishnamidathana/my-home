@@ -26,7 +26,7 @@ const formatMonth = (m) => {
 const EMPTY_CATS = Object.fromEntries(CATEGORY_FIELDS.map(f => [f.id, ""]));
 
 const Addestimate = () => {
-  const { selectedMonth, currentMonth, carryForward } = useExpense();
+  const { selectedMonth, currentMonth } = useExpense();
 
   const [cash, setCash] = useState("");
   const [digital, setDigital] = useState("");
@@ -52,7 +52,7 @@ const Addestimate = () => {
 
   const cashAmt     = parseInt(cash) || 0;
   const digitalAmt  = parseInt(digital) || 0;
-  const totalBudget = cashAmt + digitalAmt + carryForward;
+  const totalBudget = cashAmt + digitalAmt;
   const allocated   = CATEGORY_FIELDS.reduce((acc, f) => acc + (parseInt(categories[f.id]) || 0), 0);
   const remaining   = totalBudget - allocated;
 
@@ -153,12 +153,6 @@ const Addestimate = () => {
 
         {/* Total Budget summary */}
         <div className="bg-dark-secondary rounded-2xl p-4 space-y-2">
-          {carryForward > 0 && (
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-400">Carry Forward</span>
-              <span className="text-green-400 font-medium">+₹{carryForward.toLocaleString()}</span>
-            </div>
-          )}
           <div className="flex justify-between items-center">
             <span className="text-white font-semibold">Total Budget</span>
             <span className="text-white font-bold text-xl">₹{totalBudget.toLocaleString()}</span>

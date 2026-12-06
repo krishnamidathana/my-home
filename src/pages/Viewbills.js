@@ -338,7 +338,7 @@ const formatMonth = (m) => {
 const Viewbills = () => {
   const {
     loading, estimates, categoryData, categoryTotals,
-    spentTotal, totalBudget, balance, carryForward,
+    spentTotal, totalBudget, balance,
     selectedMonth, setSelectedMonth, currentMonth, error,
   } = useExpense();
 
@@ -407,14 +407,6 @@ const Viewbills = () => {
           <ConcentricRings budget={totalBudget} spent={spentTotal} balance={balance} />
         )}
       </div>
-
-      {/* Carry forward banner */}
-      {!loading && carryForward > 0 && (
-        <div className="bg-green-500/10 border border-green-500/20 rounded-xl px-4 py-2.5 mb-3 flex items-center justify-between">
-          <span className="text-green-400 text-sm">Carry forward from last month</span>
-          <span className="text-green-300 font-bold text-sm">+₹{carryForward.toLocaleString()}</span>
-        </div>
-      )}
 
       {/* Category cards */}
       {loading ? (

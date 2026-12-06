@@ -7,7 +7,7 @@ import { FiArrowRight } from "react-icons/fi";
 
 const Wallet = () => {
   // The wallet comes live from the shared data, so it updates as soon as a bill is saved.
-  const { carryForward, balance, estimates, wallet, loading, error } = useExpense();
+  const { balance, estimates, wallet, loading, error } = useExpense();
 
   const startingCash    = estimates.cash || 0;
   const startingDigital = estimates.digital || 0;
@@ -38,17 +38,6 @@ const Wallet = () => {
         <p style={{ color: "#ffffff" }} className="text-4xl font-bold">₹{totalRemaining.toLocaleString()}</p>
         <p style={{ color: "rgba(199,210,254,0.75)" }} className="text-xs mt-2">Cash + Digital</p>
       </div>
-
-      {/* Carry forward */}
-      {carryForward > 0 && (
-        <div className="bg-green-500/10 border border-green-500/20 rounded-2xl p-4 mb-4 flex justify-between items-center">
-          <div>
-            <p className="text-green-400 text-sm font-medium">Carry Forward</p>
-            <p className="text-green-500/70 text-xs">Included in this month's budget</p>
-          </div>
-          <span className="text-green-300 font-bold text-lg">+₹{carryForward.toLocaleString()}</span>
-        </div>
-      )}
 
       {/* Cash card */}
       <div className="bg-dark-secondary rounded-2xl p-4 mb-3">

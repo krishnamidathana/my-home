@@ -28,11 +28,6 @@ export const parseItemMonth = (dateStr) => {
   return `${parts[2]}-${parts[1]}`;
 };
 
-const getPrevMonth = (month) => {
-  const [y, m] = month.split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-};
-
 // "yyyy-mm" in the phone's own time zone (toISOString would use UTC and be wrong
 // in India between midnight and 5:30 am on the 1st).
 const localMonth = (date = new Date()) =>
@@ -59,11 +54,9 @@ export const isCurrentMonthBill = (item) => parseItemMonth(item.data?.date) === 
 export const ExpenseProvider = ({ children }) => {
   const currentMonth = localMonth();
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
-  const prevMonth = getPrevMonth(selectedMonth);
 
   const [allItems, setAllItems] = useState({});   // { kirana: [...], ... } every bill, kept live
   const [estimates, setEstimates] = useState(null);
-  const [prevEstimates, setPrevEstimates] = useState(null);
   const [wallet, setWallet] = useState(null);
   const [error, setError] = useState("");
 
@@ -98,19 +91,17 @@ export const ExpenseProvider = ({ children }) => {
 
   useEffect(() => {
     setEstimates(null);
-    setPrevEstimates(null);
-    const unsubs = [
-      onSnapshot(doc(db, "ESTIMATES", selectedMonth), (s) => setEstimates(s.exists() ? s.data() : {}), onError),
-      onSnapshot(doc(db, "ESTIMATES", prevMonth), (s) => setPrevEstimates(s.exists() ? s.data() : {}), onError),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, [selectedMonth, prevMonth]);
+    return onSnapshot(
+      doc(db, "ESTIMATES", selectedMonth),
+      (s) => setEstimates(s.exists() ? s.data() : {}),
+      onError
+    );
+  }, [selectedMonth]);
 
   // Stays true until everything has arrived. If loading fails, pages keep their placeholders
   // and show `error`, instead of showing ₹0 as if it were real.
   const loading =
     (estimates === null ||
-      prevEstimates === null ||
       wallet === null ||
       CATEGORIES.some((c) => !allItems[c.key]));
 
@@ -119,7 +110,6 @@ export const ExpenseProvider = ({ children }) => {
     const categoryTotals = {};
     const monthlySpent = {};
     const itemNames = {};
-    let prevMonthSpent = 0;
 
     for (const cat of CATEGORIES) {
       const items = allItems[cat.key] || [];
@@ -130,7 +120,6 @@ export const ExpenseProvider = ({ children }) => {
         const amt = amountOf(item);
         if (month) monthlySpent[month] = (monthlySpent[month] || 0) + amt;
         if (month === selectedMonth) monthItems.push(item);
-        if (month === prevMonth) prevMonthSpent += amt;
         const name = item.data?.items?.trim();
         if (name) names.add(name);
       }
@@ -139,18 +128,13 @@ export const ExpenseProvider = ({ children }) => {
       itemNames[cat.key] = [...names].sort();
     }
 
-    return { categoryData, categoryTotals, monthlySpent, itemNames, prevMonthSpent };
-  }, [allItems, selectedMonth, prevMonth]);
-
-  // Carry forward = previous month's (cash + digital) - previous month's total spent
-  const prevBaseBudget = ((prevEstimates || {}).cash || 0) + ((prevEstimates || {}).digital || 0);
-  const prevBalance = prevBaseBudget - derived.prevMonthSpent;
-  const carryForward = prevBalance > 0 ? prevBalance : 0;
+    return { categoryData, categoryTotals, monthlySpent, itemNames };
+  }, [allItems, selectedMonth]);
 
   const est = estimates || {};
   const spentTotal = Object.values(derived.categoryTotals).reduce((a, b) => a + b, 0);
-  const baseBudget = (est.cash || 0) + (est.digital || 0);
-  const totalBudget = baseBudget + carryForward;
+  // The month's budget is the cash and digital money entered for it.
+  const totalBudget = (est.cash || 0) + (est.digital || 0);
   const balance = totalBudget - spentTotal;
 
   return (
@@ -164,10 +148,8 @@ export const ExpenseProvider = ({ children }) => {
       itemNames: derived.itemNames,
       wallet: wallet || {},
       spentTotal,
-      baseBudget,
       totalBudget,
       balance,
-      carryForward,
       selectedMonth,
       setSelectedMonth,
       currentMonth,
